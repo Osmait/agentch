@@ -65,11 +65,11 @@ struct ClaudeUsageProvider: UsageProvider {
         static let shared = ClaudeTokenCache()
         private var cached: Credentials?
 
-        func credentials(forceReload: Bool = false) throws -> Credentials {
+        func credentials(forceReload: Bool = false) async throws -> Credentials {
             if !forceReload, let cached, (cached.expiresAt ?? .distantFuture) > Date().addingTimeInterval(60) {
                 return cached
             }
-            let loaded = try ClaudeUsageProvider.loadCredentials()
+            let loaded = try await Blocking.run { try ClaudeUsageProvider.loadCredentials() }
             cached = loaded
             return loaded
         }

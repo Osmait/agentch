@@ -13,7 +13,7 @@ struct OpenCodeGoUsageProvider: UsageProvider {
                               secondary: Color(hex: 0x6EE7B7))
 
     func fetch() async throws -> ProviderUsage {
-        let credential = try Self.consoleCredential() ?? Self.legacyKey()
+        let credential = try await Blocking.run { try Self.consoleCredential() ?? Self.legacyKey() }
         guard let credential else {
             throw UsageError.notConfigured("Run opencode auth login and sign in to OpenCode Console")
         }

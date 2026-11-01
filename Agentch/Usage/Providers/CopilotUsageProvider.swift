@@ -20,7 +20,7 @@ struct CopilotUsageProvider: UsageProvider {
             return usage
         }
 
-        let candidates = Self.extensionTokens() + Self.githubCLITokens()
+        let candidates = try await Blocking.run { Self.extensionTokens() + Self.githubCLITokens() }
         guard !candidates.isEmpty else {
             throw UsageError.notConfigured("Sign in to Copilot in your editor or run gh auth login")
         }

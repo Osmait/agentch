@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import OSLog
 
@@ -43,8 +43,13 @@ final class UsageStore {
     private var isRefreshing = false
     private var timer: Timer?
 
-    private let refreshInterval: TimeInterval = 120
+    /// Opening the panel refreshes stale data right away, so the background pace can be slow.
+    /// Each refresh launches several CLIs, which cost far more than the app itself.
+    private let refreshInterval: TimeInterval = 300
     private let staleAfter: TimeInterval = 30
+
+    /// Why refreshing is on hold: the Mac is asleep, the displays are off or the screen is locked.
+    private var pauseReasons: Set<String> = []
 
     init(providers: [any UsageProvider]) {
         entries = providers.map { Entry(provider: $0) }
@@ -53,9 +58,56 @@ final class UsageStore {
 
     func startAutoRefresh() {
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: refreshInterval, repeats: true) { [weak self] _ in
+        scheduleTimer()
+        observePauses()
+    }
+
+    private func scheduleTimer() {
+        timer?.invalidate()
+        let timer = Timer(timeInterval: refreshInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
+        // Lets macOS batch the wake-up with others.
+        timer.tolerance = 30
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    /// Nobody can see the panel while the Mac sleeps or is locked, so stop launching CLIs.
+    private func observePauses() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        let pairs: [(NotificationCenter, Notification.Name, Notification.Name, String)] = [
+            (workspace, NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, "sleep"),
+            (workspace, NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, "displays"),
+            (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked"),
+             Notification.Name("com.apple.screenIsUnlocked"), "locked")
+        ]
+        for (center, pause, resume, reason) in pairs {
+            center.addObserver(forName: pause, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.pause(reason) }
+            }
+            center.addObserver(forName: resume, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resume(reason) }
+            }
+        }
+    }
+
+    private func pause(_ reason: String) {
+        pauseReasons.insert(reason)
+        timer?.invalidate()
+        timer = nil
+        Self.log.info("Paused refreshing (\(reason, privacy: .public))")
+    }
+
+    private func resume(_ reason: String) {
+        guard pauseReasons.remove(reason) != nil, pauseReasons.isEmpty else { return }
+        Self.log.info("Resumed refreshing")
+        if let lastUpdated, Date().timeIntervalSince(lastUpdated) < refreshInterval {
+            // Data is still recent; wait for the next tick.
+        } else {
+            refresh()
+        }
+        scheduleTimer()
     }
 
     /// Refreshes when the panel opens, unless the data is still fresh.

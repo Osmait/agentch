@@ -14,10 +14,11 @@ struct MuseUsageProvider: UsageProvider {
     private static let keyURL = URL(string: "https://api.meta.ai/muse-code/key")!
 
     func fetch() async throws -> ProviderUsage {
+        let token = try await Blocking.run { try Self.loadToken() }
         var request = URLRequest(url: Self.keyURL)
         request.httpMethod = "POST"
         request.httpBody = Data("{}".utf8)
-        request.setValue("Bearer \(try Self.loadToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("1.0.0", forHTTPHeaderField: "x-api-version")
         request.timeoutInterval = 15

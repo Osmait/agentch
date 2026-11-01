@@ -8,7 +8,8 @@ struct LimitsView: View {
     let openSettings: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
+        // Ticks only while the panel is open; nobody sees the countdowns otherwise.
+        TimelineView(.animation(minimumInterval: 30, paused: !isOpen)) { context in
             VStack(spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Subscriptions")

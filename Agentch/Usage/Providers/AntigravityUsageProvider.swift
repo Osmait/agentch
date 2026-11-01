@@ -138,7 +138,7 @@ actor AntigravityReportLoader {
         }
         if let inFlight { return try await inFlight.value }
 
-        let task = Task.detached(priority: .utility) { try Self.runUsageCommand() }
+        let task = Task { try await Blocking.run { try Self.runUsageCommand() } }
         inFlight = task
         defer { inFlight = nil }
         let groups = try await task.value

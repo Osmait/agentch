@@ -23,6 +23,18 @@ enum CLILocator {
     }
 }
 
+/// Runs work that waits on a child process on a GCD thread. Swift's async tasks share a
+/// handful of threads, so blocking one of them while a CLI runs would stall the others.
+enum Blocking {
+    static func run<T>(_ work: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(with: Result { try work() })
+            }
+        }
+    }
+}
+
 /// Talks newline-delimited JSON-RPC to a child process over stdin/stdout.
 final class JSONLineProcess {
     private let process = Process()

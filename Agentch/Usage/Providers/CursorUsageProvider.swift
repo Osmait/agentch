@@ -15,7 +15,7 @@ struct CursorUsageProvider: UsageProvider {
     private static let base = URL(string: "https://cursor.com")!
 
     func fetch() async throws -> ProviderUsage {
-        let token = try Self.loadToken()
+        let token = try await Blocking.run { try Self.loadToken() }
         let cookie = "WorkosCursorSessionToken=\(try token.userID())%3A%3A\(token.raw)"
 
         async let sand = try? Self.request("api/dashboard/get-sand-usage-status", cookie: cookie, post: true)
